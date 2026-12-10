@@ -151,6 +151,24 @@ body{max-width:76rem;margin-inline:auto}
 #entry-form input,#entry-form textarea,#entry-form select{font:inherit;box-sizing:border-box;max-width:100%}
 .editor-row{display:flex;gap:.8rem;flex-wrap:wrap;align-items:center}.flag{display:flex;gap:.3rem;align-items:center}
 #form-error:empty{display:none}
+
+/* Compact labels stay close to their real coordinates, including on phones. */
+.plot .point[data-label-mode="index"] .dot { width:16px;height:16px;display:flex;align-items:center;justify-content:center;font-size:9px;font-weight:750;line-height:1;color:#fff;text-shadow:0 1px 2px #0008; }
+.plot .point[data-label-mode="index"][data-waiting="true"] .dot { color:var(--text);text-shadow:none; }
+#plot-index { display:flex;flex-wrap:wrap;gap:5px;margin-top:9px; }
+#plot-index .index-title { width:100%;margin:0 0 1px;font-size:11px;color:var(--muted); }
+#plot-index .index-chip { display:inline-flex;align-items:center;min-width:0;margin:0;padding:2px 5px;gap:4px;background:var(--surface);border:1px solid var(--line);border-radius:6px; }
+#plot-index .index-number { display:inline-grid;place-items:center;min-width:15px;height:15px;border-radius:50%;background:var(--accent);color:#fff;font-size:9px;font-weight:750;text-shadow:0 1px 2px #0008; }
+#plot-index .mark-name { font-size:11px;white-space:normal;overflow-wrap:anywhere; }
+@media(max-width:560px){
+  .space { height:clamp(490px,73svh,630px); }
+  .plot { inset:22px 16px 30px 32px; }
+  .plot .mark { padding:1px 2px; }
+  .plot .mark-name { font-size:11px;line-height:1.3; }
+  .plot .corner { font-size:10px;opacity:.65; }
+  .plot .leader { opacity:.42; }
+}
+
 </style>
 </head>
 <body>
@@ -168,9 +186,10 @@ body{max-width:76rem;margin-inline:auto}
 <div class="axis-top" aria-hidden="true"><span>重要性 ↑</span></div>
 <main id="chart" class="space" aria-label="任务坐标图，重要性向上，紧急程度向右"></main>
 <div class="axis-bottom" aria-hidden="true"><span>0 · 不紧急</span><span>紧急程度 → 100</span></div>
+<div id="plot-index" hidden aria-label="密集任务标签"></div>
 <p class="legend"><span><i class="symbol" aria-hidden="true"></i>可推进</span><span><i class="symbol ring" aria-hidden="true"></i>等待中</span><span>点击任务点查看详情</span></p>
 <p class="legend palette-legend" id="palette-legend"><span><i class="swatch" id="importance-swatch" aria-hidden="true"></i>蓝 → 粉：重要性</span><span><i class="swatch" id="urgency-swatch" aria-hidden="true"></i>淡 → 浓：紧急度</span></p>
-<p class="legend">紧急度随日期自动变化；重要度由 AI / 你评估。重叠任务可从下方列表查看。</p>
+<p class="legend">紧急度随日期自动变化；重要度由 AI / 你评估。密集位置可通过编号与短名查看，坐标不变。</p>
 <h2 class="list-heading">全部任务 · 四象限分组</h2>
 <div id="task-list" aria-label="任务列表"></div>
 <section id="details" hidden></section>

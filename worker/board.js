@@ -131,27 +131,107 @@ function render(focusId) {
 }
 function syncAxes() {
   const plot=chart.querySelector('.plot'); if (!plot) return;
-  const W=plot.clientWidth,H=plot.clientHeight,occupied=[];
+  const W=plot.clientWidth,H=plot.clientHeight;
+  if(W<40||H<40)return;
   const points=[...plot.querySelectorAll('.point')];
+  const index=document.querySelector('#plot-index');
   const dots=points.map(p=>[p.offsetLeft,p.offsetTop]);
-  const overlaps=(a,b)=>a[0]<b[0]+b[2]+3&&a[0]+a[2]+3>b[0]&&a[1]<b[1]+b[3]+3&&a[1]+a[3]+3>b[1];
-  for(const point of points){
+  const overlaps=(a,b,pad=2)=>a[0]<b[0]+b[2]+pad&&a[0]+a[2]+pad>b[0]&&a[1]<b[1]+b[3]+pad&&a[1]+a[3]+pad>b[1];
+  const clamp=(v,lo,hi)=>Math.max(lo,Math.min(hi,v));
+  const maxDistance=W<500?28:36;
+  const entries=points.map((point,i)=>{
     point.dataset.labelHidden='false';
+    point.dataset.labelMode='direct';
     point.querySelector('.leader')?.remove();
-    const mark=point.querySelector('.mark'),w=mark.offsetWidth,h=mark.offsetHeight,x=point.offsetLeft,y=point.offsetTop;
-    const offsets=[];
-    for(let dy of [0,-1,1,-2,2,-3,3,-4,4]){
-      const d=dy*(h+7); offsets.push([x+15,y-h/2+d],[x-w-15,y-h/2+d]);
+    const dot=point.querySelector('.dot');
+    dot.textContent='';
+    const mark=point.querySelector('.mark'),name=mark.querySelector('.mark-name');
+    point.dataset.shortLabel ||= name.textContent;
+    name.textContent=point.dataset.shortLabel;
+    const w=mark.offsetWidth,h=mark.offsetHeight,[x,y]=dots[i];
+    const candidates=[],seen=new Set();
+    if(w<=W-4&&h<=H-4){
+      for(const gap of [10,14,19,24,28]){
+        for(const off of [0,-h/2,h/2,-h,h,-h*1.5,h*1.5]){
+          candidates.push([x+gap,y-h/2+off],[x-w-gap,y-h/2+off]);
+        }
+        for(const off of [0,-w/4,w/4,-w/2,w/2]){
+          candidates.push([x-w/2+off,y+gap],[x-w/2+off,y-h-gap]);
+        }
+      }
     }
-    for(let d of [16,30,55,85]) offsets.push([x-w/2,y+d],[x-w/2,y-h-d]);
-    const box=offsets.map(([l,t])=>[Math.max(2,Math.min(W-w-2,l)),Math.max(2,Math.min(H-h-2,t)),w,h]).find(r=>!occupied.some(v=>overlaps(r,v))&&!dots.some(([dx,dy])=>overlaps(r,[dx-7,dy-7,14,14])));
-    if(!box){point.dataset.labelHidden='true';continue;}
-    occupied.push(box);
-    point.style.setProperty('--label-x',(box[0]-x+9)+'px');point.style.setProperty('--label-y',(box[1]-y+9)+'px');
-    const dx=Math.max(box[0],Math.min(x,box[0]+w))-x,dy=Math.max(box[1],Math.min(y,box[1]+h))-y;
-    const line=make('span','','leader'); line.style.width=Math.hypot(dx,dy)+'px';line.style.transform='rotate('+Math.atan2(dy,dx)+'rad)';point.prepend(line);
+    const options=candidates.map(([l,t])=>[Math.round(clamp(l,2,W-w-2)),Math.round(clamp(t,2,H-h-2)),w,h]).map(box=>{
+      const dx=clamp(x,box[0],box[0]+w)-x,dy=clamp(y,box[1],box[1]+h)-y;
+      const distance=Math.hypot(dx,dy);
+      return {box,dx,dy,distance,cost:distance+Math.abs(box[1]+h/2-y)*.07};
+    }).filter(o=>{
+      const key=o.box.slice(0,2).join(',');
+      if(seen.has(key))return false;seen.add(key);
+      return o.distance>=8&&o.distance<=maxDistance&&!dots.some(([dx,dy])=>overlaps(o.box,[dx-7,dy-7,14,14],1));
+    }).sort((a,b)=>a.cost-b.cost).slice(0,72);
+    return {point,i,x,y,options,w};
+  });
+  // Place the most constrained labels first. A bounded beam keeps earlier
+  // choices flexible rather than sending later labels far across the plot.
+  const ordered=entries.slice().sort((a,b)=>a.options.length-b.options.length||b.w-a.w||a.i-b.i);
+  let beam=[{boxes:[],choices:[],cost:0,placed:0}];
+  const beamWidth=entries.length<=30?48:entries.length<=70?8:1;
+  for(const entry of ordered){
+    const next=[];
+    for(const state of beam){
+      let alternatives=0;
+      for(const opt of entry.options){
+        if(state.boxes.some(box=>overlaps(box,opt.box)))continue;
+        next.push({boxes:[...state.boxes,opt.box],choices:[...state.choices,[entry,opt]],cost:state.cost+opt.cost,placed:state.placed+1});
+        if(++alternatives>=8)break;
+      }
+      next.push({boxes:state.boxes,choices:[...state.choices,[entry,null]],cost:state.cost,placed:state.placed});
+    }
+    next.sort((a,b)=>b.placed-a.placed||a.cost-b.cost);
+    beam=next.slice(0,beamWidth);
+  }
+  const choices=new Map((beam[0]?.choices||[]).map(([e,o])=>[e.i,o]));
+  const indexItems=[];
+  const byId=new Map((tasks||[]).map(item=>[item.id,item]));
+  for(const entry of entries){
+    const {point,x,y,i}=entry,opt=choices.get(i);
+    if(!opt){
+      // The coordinate stays exact. A numbered marker and a short-name key
+      // directly beneath the chart replace labels that cannot fit locally.
+      const n=indexItems.length+1;
+      point.dataset.labelHidden='true';
+      point.dataset.labelMode='index';
+      point.querySelector('.dot').textContent=String(n);
+      const item=byId.get(point.dataset.id);
+      if(item){
+        const chip=pointFor(item,true);
+        chip.classList.add('index-chip');
+        chip.querySelector('.dot').remove();
+        chip.prepend(make('span',String(n),'index-number'));
+        indexItems.push(chip);
+      }
+      continue;
+    }
+    const {box,dx,dy,distance}=opt;
+    point.style.setProperty('--label-x',(box[0]-x+9)+'px');
+    point.style.setProperty('--label-y',(box[1]-y+9)+'px');
+    if(distance>10){
+      const line=make('span','','leader');
+      const start=6;
+      line.style.left=(9+dx/distance*start)+'px';
+      line.style.top=(9+dy/distance*start)+'px';
+      line.style.width=Math.max(0,distance-start)+'px';
+      line.style.transform='rotate('+Math.atan2(dy,dx)+'rad)';
+      point.prepend(line);
+    }
+  }
+  if(index){
+    if(popup&&index.contains(popup.anchor))hideDetails();
+    index.hidden=indexItems.length===0;
+    index.replaceChildren(...(indexItems.length?[make('p','密集位置 · 点击编号或短名查看任务','index-title'),...indexItems]:[]));
   }
 }
+
 function addField(list, label, value, className) {
   if (!value) return;
   list.append(make('dt',label),make('dd',value,className));
@@ -341,9 +421,11 @@ document.addEventListener('keydown', event => {
     event.stopPropagation();
   }
 });
-for (const event of ['resize','scroll']) {
+for (const event of ['resize']) {
   window.addEventListener(event,() => { syncAxes();positionDetails(); },{passive:true});
 }
+window.addEventListener('scroll',positionDetails,{passive:true});
+document.fonts?.ready.then(syncAxes);
 refresh.addEventListener('click',load);
 query.addEventListener('input',() => render());
 let chartDay=beijingDay();
