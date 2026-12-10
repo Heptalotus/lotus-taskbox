@@ -1,0 +1,16 @@
+{
+  "name": "lotus-taskbox",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.13.0"
+  },
+  "description": "An AI-native, continuous-priority personal task manager",
+  "license": "MIT",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "test": "node --test tests/taskbox.test.mjs",
+    "demo": "node scripts/demo.mjs"
+  }
+}

@@ -1,0 +1,14 @@
+import {mkdir,readFile,writeFile,copyFile,access} from 'node:fs/promises';
+import {join} from 'node:path';
+import {fileURLToPath} from 'node:url';
+const root=fileURLToPath(new URL('..',import.meta.url));
+const read=(name)=>readFile(join(root,'worker',name),'utf8');
+const [html,board,score,worker,taskbox]=await Promise.all(['board.html','board.js','scoring.js','index.js','taskbox.js'].map(read));
+const output='const boardHtml = '+JSON.stringify(html)+';\nconst boardJs = '+JSON.stringify(score+'\n'+board)+';\n'+worker+'\n'+score+'\n'+taskbox;
+await mkdir(join(root,'dist','server'),{recursive:true});
+await mkdir(join(root,'dist','.openai'),{recursive:true});
+await writeFile(join(root,'dist','server','index.js'),output);
+const manifest=join(root,'.openai','hosting.json');
+const input=await access(manifest).then(()=>manifest,()=>join(root,'.openai','hosting.example.json'));
+await copyFile(input,join(root,'dist','.openai','hosting.json'));
+console.log('Built dist/server/index.js. Deploy only behind an owner-private authenticated gateway.');
